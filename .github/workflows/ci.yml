@@ -1,7 +1,7 @@
 # Checks every pull request into main, and main itself after a merge.
 #
 #   backend  - compiles and runs every test except the manual ones, against throwaway
-#              MySQL and Redis containers (never the real Aiven / Upstash instances)
+#              MySQL and Redis containers (never the real TiDB Cloud / Upstash instances)
 #   frontend - installs and builds the Vite app the way Vercel does
 #   docker   - builds the image Render deploys, so a broken Dockerfile fails here
 #              instead of failing a deploy
