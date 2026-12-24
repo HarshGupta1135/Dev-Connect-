@@ -73,7 +73,7 @@ A job board that ranks roles by how closely they match a developer's actual skil
 | Routing / forms | **React Router 7**, **React Hook Form** | 11 client routes, validated forms |
 | HTTP | **Axios** | Interceptors attach the JWT and normalise errors |
 | Build | **Maven**, **Docker** (multi-stage) | Reproducible builds, identical image everywhere |
-| Hosting | **Vercel**, **Render**, **Aiven**, **Upstash** | Entirely free tiers |
+| Hosting | **Vercel**, **Render**, **TiDB Cloud**, **Upstash** | Entirely free tiers |
 
 ---
 
@@ -91,8 +91,8 @@ flowchart LR
         BE["Spring Boot API<br/>Docker · Java 25"]
     end
 
-    subgraph A["Aiven"]
-        DB[("MySQL 8.4<br/>TLS required")]
+    subgraph T["TiDB Cloud"]
+        DB[("TiDB Starter<br/>MySQL-compatible · TLS required")]
     end
 
     subgraph UP["Upstash"]
@@ -225,7 +225,8 @@ since Flyway checksums them and refuses to start on a mismatch:
 V2__add_something.sql
 ```
 
-Aiven enforces `sql_require_primary_key`, so every table must declare a primary key.
+Give every table a primary key. Managed MySQL hosts often enforce `sql_require_primary_key`,
+and TiDB uses the key to spread rows across its storage.
 
 ---
 
@@ -259,7 +260,7 @@ Four free tiers, no code changes between local and production:
 | --- | --- | --- |
 | Client | **Vercel** | Root directory `devconnect-frontend`; `VITE_API_BASE_URL` points at the API |
 | API | **Render** | Blueprint from `render.yaml`, Dockerfile builder, health check on `/health` |
-| MySQL | **Aiven** | Free plan has no expiry; database is `defaultdb`, user `avnadmin`, TLS required |
+| Database | **TiDB Cloud** (Starter) | MySQL-compatible; free 5 GiB per instance, no card; port `4000`, user `<prefix>.root`, TLS required |
 | Redis | **Upstash** | TLS required — `REDIS_SSL=true` |
 
 ### API on Render
@@ -268,13 +269,38 @@ New → **Blueprint** → this repo. `render.yaml` pins the Dockerfile builder a
 `/health`, so a failed migration fails the deploy instead of going live broken. Supply the
 variables it prompts for. Do not set `PORT`: Render assigns it and `server.port` follows.
 
-For Aiven, `sslMode=REQUIRED` is not optional — it refuses plaintext connections, and its
-own connection URI spells the parameter `ssl-mode`, which the JDBC driver ignores:
+### Database on TiDB Cloud
+
+TiDB Cloud → Create Resource → TiDB, **Starter** plan, AWS **Singapore** (next to the
+Render service). Leave the spending limit at $0: past the free quota the instance is
+throttled, never billed. Connect → Public Endpoint → Generate Password, then on Render:
 
 ```
-DB_URL=jdbc:mysql://<host>:<port>/defaultdb?sslMode=REQUIRED
-DB_USERNAME=avnadmin
+DB_URL=jdbc:mysql://<host>:4000/devconnect?sslMode=VERIFY_IDENTITY&enabledTLSProtocols=TLSv1.2,TLSv1.3&createDatabaseIfNotExist=true
+DB_USERNAME=<prefix>.root
+DB_PASSWORD=<generated password>
 ```
+
+- **`sslMode=VERIFY_IDENTITY`** — the public endpoint refuses plaintext. No CA file is
+  needed: TiDB Cloud's certificate chains to a root the JVM already trusts.
+- **`createDatabaseIfNotExist=true`** — the instance starts with only system databases;
+  this creates `devconnect` on first connect, and Flyway then builds the schema.
+- **The username has a prefix** (`xxxxxxxx.root`). Plain `root` is rejected.
+- **Networking → Authorized Networks** decides who may connect. Allowing all IPs works,
+  since every connection still needs TLS and the password; to narrow it, allow Render's
+  outbound ranges (Render → Connect → Outbound) plus your own IP.
+
+TiDB is MySQL-compatible, not MySQL. The full test suite, including the Flyway migrations
+and every integration test, passes against TiDB 8.5. Any MySQL 8 host works with the same
+variables, minus the TiDB-specific username and port.
+
+<details>
+<summary>Why not Aiven any more</summary>
+
+The database was on Aiven's free MySQL until Aiven retired that plan: no new free services
+from 6 November 2026, and every remaining one powered off on 21 December 2026 with its
+data and backups deleted. The cheapest Aiven MySQL is now the paid Developer plan.
+</details>
 
 ### Client on Vercel
 

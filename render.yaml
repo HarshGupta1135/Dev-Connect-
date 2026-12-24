@@ -1,8 +1,10 @@
 # Render Blueprint. New → Blueprint, point it at this repo, and Render reads this file.
 #
 # Only the application runs here. Render has no managed MySQL at all, and its free
-# PostgreSQL is deleted 30 days after creation — so the database is Aiven's free MySQL
-# (no expiry) and the cache is Upstash, both reached over the internet with TLS.
+# PostgreSQL is deleted 30 days after creation — so the database is TiDB Cloud Starter
+# (free, MySQL-compatible, AWS Singapore) and the cache is Upstash, both reached over
+# the internet with TLS. It was Aiven's free MySQL until Aiven retired that plan on
+# 21 December 2026.
 #
 # Free instance caveats worth knowing rather than discovering:
 #   - spins down after 15 minutes without traffic; the next request waits ~1 minute
@@ -26,9 +28,10 @@ services:
     envVars:
       # sync: false means "ask me in the dashboard, do not store it here". Every one of
       # these is a credential or an address that must not live in a public repo.
-      - key: DB_URL          # jdbc:mysql://<aiven-host>:<port>/defaultdb?sslMode=REQUIRED
+      # DB_URL: jdbc:mysql://<tidb-host>:4000/devconnect?sslMode=VERIFY_IDENTITY&enabledTLSProtocols=TLSv1.2,TLSv1.3&createDatabaseIfNotExist=true
+      - key: DB_URL
         sync: false
-      - key: DB_USERNAME     # avnadmin on Aiven
+      - key: DB_USERNAME     # <prefix>.root, from TiDB Cloud → Connect
         sync: false
       - key: DB_PASSWORD
         sync: false
